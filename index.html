@@ -1,0 +1,2501 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kimi vs The Claw — 3D Arcade Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background: #140c24;
+      color: #ffffff;
+    }
+
+    .font-arcade {
+      font-family: 'Fredoka', sans-serif;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .glass-panel {
+      background: rgba(24, 15, 45, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+    }
+
+    .arcade-btn {
+      transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+    }
+
+    .arcade-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      filter: brightness(1.06);
+    }
+
+    .arcade-btn:active:not(:disabled) {
+      transform: translateY(2px);
+    }
+  </style>
+</head>
+<body>
+  <!-- Kanvas Utama 3D -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- HUD Atas (Skor, Skor Tertinggi, Dash, Suara) -->
+  <div id="hud" class="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-2 p-3 sm:p-5">
+    <!-- Kiri: Judul & Status Dash -->
+    <div class="flex flex-col gap-2">
+      <div class="glass-panel pointer-events-auto flex items-center gap-2.5 rounded-2xl px-3.5 py-2">
+        <span class="inline-block h-3 w-3 rounded-full bg-pink-400 shadow-[0_0_12px_#f472b6]"></span>
+        <span class="font-arcade text-base font-bold tracking-wide text-pink-200 sm:text-lg">
+          Kimi vs The Claw
+        </span>
+      </div>
+
+      <!-- Indikator Dash -->
+      <div class="glass-panel pointer-events-auto w-44 rounded-2xl px-3.5 py-2 sm:w-52">
+        <div class="mb-1 flex items-center justify-between text-xs font-semibold">
+          <span class="text-cyan-200">DASH [SPASI]</span>
+          <span id="dash-status-text" class="text-emerald-300">SIAP</span>
+        </div>
+        <div class="h-2.5 w-full overflow-hidden rounded-full bg-slate-900/80 p-0.5">
+          <div
+            id="dash-bar"
+            class="h-full w-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-fuchsia-400 transition-all duration-75"
+          ></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Kanan: Skor, Best Score & Tombol Suara -->
+    <div class="flex items-center gap-2 sm:gap-3">
+      <div class="glass-panel flex items-center gap-3 rounded-2xl px-3.5 py-2 sm:gap-5 sm:px-5 sm:py-2.5">
+        <div>
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-purple-200/80 sm:text-xs">
+            Skor
+          </div>
+          <div id="score-value" class="font-arcade text-xl font-bold text-white sm:text-2xl">
+            0
+          </div>
+        </div>
+        <div class="h-8 w-px bg-white/15"></div>
+        <div>
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-amber-200/80 sm:text-xs">
+            Terbaik
+          </div>
+          <div id="highscore-value" class="font-arcade text-xl font-bold text-amber-300 sm:text-2xl">
+            0
+          </div>
+        </div>
+      </div>
+
+      <button
+        id="sound-toggle-btn"
+        type="button"
+        aria-label="Toggle Suara"
+        class="glass-panel arcade-btn pointer-events-auto flex h-12 w-12 items-center justify-center rounded-2xl text-lg text-white sm:h-14 sm:w-14 sm:text-xl"
+        title="Aktifkan / Matikan Suara"
+      >
+        <span id="sound-icon">🔊</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Kontrol Sentuh untuk Layar Sentuh / Mobile -->
+  <div id="touch-controls" class="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between p-4 sm:hidden">
+    <div class="pointer-events-auto grid grid-cols-3 gap-1.5">
+      <div></div>
+      <button data-touch="up" type="button" class="glass-panel flex h-12 w-12 items-center justify-center rounded-xl text-lg font-bold active:bg-pink-500/40">▲</button>
+      <div></div>
+      <button data-touch="left" type="button" class="glass-panel flex h-12 w-12 items-center justify-center rounded-xl text-lg font-bold active:bg-pink-500/40">◀</button>
+      <button data-touch="down" type="button" class="glass-panel flex h-12 w-12 items-center justify-center rounded-xl text-lg font-bold active:bg-pink-500/40">▼</button>
+      <button data-touch="right" type="button" class="glass-panel flex h-12 w-12 items-center justify-center rounded-xl text-lg font-bold active:bg-pink-500/40">▶</button>
+    </div>
+
+    <button
+      id="touch-dash-btn"
+      type="button"
+      class="arcade-btn pointer-events-auto rounded-2xl bg-gradient-to-br from-cyan-400 to-fuchsia-500 px-5 py-4 font-arcade text-sm font-bold text-white shadow-lg"
+    >
+      DASH!
+    </button>
+  </div>
+
+  <!-- Overlay Layar Mulai -->
+  <div id="start-overlay" class="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+    <div class="glass-panel w-full max-w-md rounded-3xl p-6 text-center sm:p-8">
+      <div class="mx-auto mb-3 inline-flex items-center gap-2 rounded-full bg-pink-500/20 px-3.5 py-1 text-xs font-semibold text-pink-200 ring-1 ring-pink-400/30">
+        <span>🧸</span> Boneka Mesin Capit Edition
+      </div>
+      <h1 class="font-arcade text-3xl font-bold tracking-tight text-white sm:text-4xl">
+        Kimi <span class="text-pink-400">vs</span> The Claw
+      </h1>
+      <p class="mt-2.5 text-sm leading-relaxed text-purple-100/85">
+        Bantu <strong class="text-pink-300">Kimi</strong> melarikan diri dari sambaran capit raksasa dan kapsul jatuh di dalam arena mesin capit! Kumpulkan bintang berkilau untuk skor bonus.
+      </p>
+
+      <div class="mt-5 grid grid-cols-2 gap-2.5 text-left text-xs text-purple-100/90">
+        <div class="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+          <div class="font-semibold text-pink-300">Gerak Kimi</div>
+          <div class="mt-0.5 text-purple-200/80">WASD / Tombol Panah</div>
+        </div>
+        <div class="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+          <div class="font-semibold text-cyan-300">Dash Kilat</div>
+          <div class="mt-0.5 text-purple-200/80">Spasi (ada jeda singkat)</div>
+        </div>
+        <div class="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+          <div class="font-semibold text-amber-300">Zona Bahaya</div>
+          <div class="mt-0.5 text-purple-200/80">Hindari cincin merah capit</div>
+        </div>
+        <div class="rounded-2xl bg-white/5 p-3 ring-1 ring-white/10">
+          <div class="font-semibold text-emerald-300">Bonus Poin</div>
+          <div class="mt-0.5 text-purple-200/80">Ambil bintang &amp; koin</div>
+        </div>
+      </div>
+
+      <button
+        id="start-btn"
+        type="button"
+        class="arcade-btn mt-6 w-full rounded-2xl bg-gradient-to-r from-pink-500 via-fuchsia-500 to-purple-600 px-6 py-3.5 font-arcade text-lg font-bold text-white shadow-[0_10px_25px_rgba(236,72,153,0.45)]"
+      >
+        Mulai Main Sekarang
+      </button>
+    </div>
+  </div>
+
+  <!-- Overlay Game Over -->
+  <div id="gameover-overlay" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+    <div class="glass-panel w-full max-w-md rounded-3xl p-6 text-center sm:p-8">
+      <div class="mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 px-3.5 py-1 text-xs font-semibold text-rose-200 ring-1 ring-rose-400/30">
+        <span id="gameover-badge">💥 Tertangkap Capit!</span>
+      </div>
+      <h2 class="font-arcade text-3xl font-bold text-white sm:text-4xl">
+        Game Over!
+      </h2>
+      <p id="gameover-reason" class="mt-2 text-sm text-purple-100/80">
+        Kimi hampir lolos, tapi capit mesin menyambar tepat waktu!
+      </p>
+
+      <div class="mt-5 grid grid-cols-2 gap-3 rounded-2xl bg-white/5 p-4 ring-1 ring-white/10">
+        <div>
+          <div class="text-xs uppercase tracking-wider text-purple-200/75">Skor Kamu</div>
+          <div id="final-score" class="font-arcade mt-1 text-3xl font-bold text-pink-300">0</div>
+        </div>
+        <div>
+          <div class="text-xs uppercase tracking-wider text-amber-200/75">Skor Terbaik</div>
+          <div id="final-highscore" class="font-arcade mt-1 text-3xl font-bold text-amber-300">0</div>
+        </div>
+      </div>
+
+      <button
+        id="restart-btn"
+        type="button"
+        class="arcade-btn mt-6 w-full rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-500 to-cyan-500 px-6 py-3.5 font-arcade text-lg font-bold text-slate-950 shadow-[0_10px_25px_rgba(45,212,191,0.4)]"
+      >
+        Main Lagi
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * KIMI VS THE CLAW — 3D Arcade Game (Three.js + Web Audio API)
+     * =========================================================================
+     * Arsitektur Utama:
+     * 1. SoundEngine: Efek suara sintetis Web Audio API tanpa file eksternal.
+     * 2. Scene & Arena: Lantai papan catur/arkade berwarna, pembatas kaca/bingkai,
+     *    pencahayaan lembut + bayangan dinamis, serta dekorasi mesin capit.
+     * 3. Kimi Plushie: Karakter boneka ber-telinga lembut, pipi merona, mata
+     *    ekspresif, animasi jalan/tilt, dan efek squash/dash.
+     * 4. Giant Mechanical Claw: Patroli & mengunci target, menampilkan cincin
+     *    peringatan di lantai, turun menyambar, mencapit, lalu naik kembali.
+     * 5. Falling Capsules & Stars: Kapsul rintangan jatuh dari atas dan bintang
+     *    berkilau untuk menambah skor.
+     * =========================================================================
+     */
+
+    // Konfigurasi Arena & Gameplay
+    const ARENA_HALF_SIZE = 7.2;
+    const KIMI_RADIUS = 0.58;
+    const HIGH_SCORE_KEY = 'kimi_vs_the_claw_highscore_v1';
+
+    // -------------------------------------------------------------------------
+    // 1. SoundEngine (Web Audio API Synthesizer)
+    // -------------------------------------------------------------------------
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.enabled = true;
+      }
+
+      ensureContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      setEnabled(val) {
+        this.enabled = Boolean(val);
+        if (this.enabled) {
+          this.ensureContext();
+        }
+      }
+
+      playTone(freq, endFreq, duration, type = 'sine', gainPeak = 0.14) {
+        if (!this.enabled) return;
+        try {
+          this.ensureContext();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (endFreq !== null && endFreq !== freq) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+          }
+
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(gainPeak, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (err) {
+          // Abaikan error audio jika browser membatasi konteks suara
+        }
+      }
+
+      playDash() {
+        this.playTone(320, 760, 0.16, 'triangle', 0.16);
+      }
+
+      playClawSnap() {
+        this.playTone(210, 75, 0.22, 'sawtooth', 0.15);
+      }
+
+      playCollect() {
+        this.playTone(587.33, 987.77, 0.14, 'sine', 0.14);
+        setTimeout(() => this.playTone(880, 1174.66, 0.12, 'triangle', 0.11), 65);
+      }
+
+      playGameOver() {
+        this.playTone(360, 95, 0.42, 'sawtooth', 0.16);
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    // -------------------------------------------------------------------------
+    // 2. Referensi DOM HUD & Skor Terbaik
+    // -------------------------------------------------------------------------
+    const scoreEl = document.getElementById('score-value');
+    const highscoreEl = document.getElementById('highscore-value');
+    const dashBarEl = document.getElementById('dash-bar');
+    const dashTextEl = document.getElementById('dash-status-text');
+    const soundBtn = document.getElementById('sound-toggle-btn');
+    const soundIcon = document.getElementById('sound-icon');
+
+    const startOverlay = document.getElementById('start-overlay');
+    const startBtn = document.getElementById('start-btn');
+    const gameoverOverlay = document.getElementById('gameover-overlay');
+    const restartBtn = document.getElementById('restart-btn');
+    const finalScoreEl = document.getElementById('final-score');
+    const finalHighscoreEl = document.getElementById('final-highscore');
+    const gameoverBadgeEl = document.getElementById('gameover-badge');
+    const gameoverReasonEl = document.getElementById('gameover-reason');
+
+    function loadHighScore() {
+      try {
+        const saved = localStorage.getItem(HIGH_SCORE_KEY);
+        const parsed = parseInt(saved, 10);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    function saveHighScore(val) {
+      try {
+        localStorage.setItem(HIGH_SCORE_KEY, String(Math.floor(val)));
+      } catch (e) {
+        // Abaikan jika penyimpanan lokal tidak tersedia
+      }
+    }
+
+    let highScore = loadHighScore();
+    highscoreEl.textContent = highScore;
+
+    // -------------------------------------------------------------------------
+    // 3. Inisialisasi Scene Three.js, Kamera, Renderer & Pencahayaan
+    // -------------------------------------------------------------------------
+    const canvas = document.getElementById('game-canvas');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x160d29);
+    scene.fog = new THREE.FogExp2(0x1a1033, 0.015);
+
+    const camera = new THREE.PerspectiveCamera(
+      46,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      140
+    );
+    camera.position.set(0, 12.6, 13.8);
+    camera.lookAt(0, 1.1, 0.3);
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    });
+
+    // Pencahayaan lembut + lampu sorot bayangan dinamis
+    const hemiLight = new THREE.HemisphereLight(0xfde68a, 0x312e81, 0.95);
+    hemiLight.position.set(0, 20, 0);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.25);
+    keyLight.position.set(8.5, 16, 9.5);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 1024;
+    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 42;
+    const d = 11;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.PointLight(0xf472b6, 1.1, 24);
+    rimLight.position.set(-8, 5, -6);
+    scene.add(rimLight);
+
+    // State permainan & input
+    const keys = {
+      up: false,
+      down: false,
+      left: false,
+      right: false
+    };
+
+    const state = {
+      mode: 'start', // 'start' | 'playing' | 'gameover'
+      elapsed: 0,
+      score: 0,
+      bonusScore: 0,
+      kimiPos: new THREE.Vector3(0, 0, 2.2),
+      kimiVel: new THREE.Vector3(0, 0, 0),
+      kimiFacing: 0,
+      dashTimer: 0,
+      dashDuration: 0.18,
+      dashCooldown: 0,
+      dashCooldownMax: 1.35,
+      dashDir: new THREE.Vector3(0, 0, -1),
+      clawState: 'patrol', // 'patrol' | 'lock' | 'drop' | 'grab' | 'rise'
+      clawTimer: 0,
+      clawPos: new THREE.Vector3(0, 5.1, -2.2),
+      clawTarget: new THREE.Vector3(0, 0, 0),
+      clawJawOpen: 0.75,
+      capsuleSpawnTimer: 0.9,
+      starSpawnTimer: 0.8
+    };
+
+    // -------------------------------------------------------------------------
+    // 4. Arena Mesin Capit (Lantai Keramik Putih, Bingkai & Tiang Sudut)
+    // -------------------------------------------------------------------------
+    const arenaGroup = new THREE.Group();
+    scene.add(arenaGroup);
+
+    // Papan lantai keramik putih bersih dengan garis nat halus
+    const tileSize = 1.8;
+    const tilesPerSide = 8;
+    const totalFloorSize = tileSize * tilesPerSide;
+    const floorOrigin = -totalFloorSize / 2;
+
+    const tileGeo = new THREE.BoxGeometry(tileSize - 0.045, 0.45, tileSize - 0.045);
+    const tileMatA = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.28,
+      metalness: 0.06
+    });
+    const tileMatB = new THREE.MeshStandardMaterial({
+      color: 0xf1f5f9,
+      roughness: 0.32,
+      metalness: 0.06
+    });
+
+    for (let gx = 0; gx < tilesPerSide; gx++) {
+      for (let gz = 0; gz < tilesPerSide; gz++) {
+        const isAlt = (gx + gz) % 2 === 0;
+        const tile = new THREE.Mesh(tileGeo, isAlt ? tileMatA : tileMatB);
+        tile.position.set(
+          floorOrigin + (gx + 0.5) * tileSize,
+          -0.225,
+          floorOrigin + (gz + 0.5) * tileSize
+        );
+        tile.receiveShadow = true;
+        arenaGroup.add(tile);
+      }
+    }
+
+    // Dasar solid di bawah lantai keramik putih
+    const basePlate = new THREE.Mesh(
+      new THREE.BoxGeometry(totalFloorSize + 1.2, 0.6, totalFloorSize + 1.2),
+      new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        roughness: 0.65,
+        metalness: 0.12
+      })
+    );
+    basePlate.position.y = -0.65;
+    basePlate.receiveShadow = true;
+    arenaGroup.add(basePlate);
+
+    // Lantai keramik putih lanjutan di sekitar & di bawah area mesin capit agar tidak ada celah kosong
+    const surroundTileGeo = new THREE.BoxGeometry(tileSize - 0.045, 0.45, tileSize - 0.045);
+    const surroundHalfGrid = 9;
+    const arenaHalfTiles = tilesPerSide / 2;
+
+    for (let gx = -surroundHalfGrid; gx < surroundHalfGrid; gx++) {
+      for (let gz = -surroundHalfGrid; gz < surroundHalfGrid; gz++) {
+        const insideArenaX = gx >= -arenaHalfTiles && gx < arenaHalfTiles;
+        const insideArenaZ = gz >= -arenaHalfTiles && gz < arenaHalfTiles;
+        if (insideArenaX && insideArenaZ) continue;
+
+        const isAlt = (Math.abs(gx) + Math.abs(gz)) % 2 === 0;
+        const surroundTile = new THREE.Mesh(surroundTileGeo, isAlt ? tileMatA : tileMatB);
+        surroundTile.position.set(
+          (gx + 0.5) * tileSize,
+          -0.225,
+          (gz + 0.5) * tileSize
+        );
+        surroundTile.receiveShadow = true;
+        arenaGroup.add(surroundTile);
+      }
+    }
+
+    // Bingkai pembatas rendah & tiang sudut mesin capit
+    const railColor = 0xf472b6;
+    const railMat = new THREE.MeshStandardMaterial({
+      color: railColor,
+      emissive: 0x6b1446,
+      emissiveIntensity: 0.35,
+      roughness: 0.3,
+      metalness: 0.5
+    });
+
+    const halfSpan = totalFloorSize / 2 + 0.15;
+    const railThickness = 0.26;
+    const railHeight = 0.55;
+
+    const northRail = new THREE.Mesh(new THREE.BoxGeometry(totalFloorSize + 0.56, railHeight, railThickness), railMat);
+    northRail.position.set(0, railHeight / 2 - 0.1, -halfSpan);
+    northRail.castShadow = true;
+    northRail.receiveShadow = true;
+    arenaGroup.add(northRail);
+
+    const southRail = northRail.clone();
+    southRail.position.z = halfSpan;
+    arenaGroup.add(southRail);
+
+    const westRail = new THREE.Mesh(new THREE.BoxGeometry(railThickness, railHeight, totalFloorSize + 0.56), railMat);
+    westRail.position.set(-halfSpan, railHeight / 2 - 0.1, 0);
+    westRail.castShadow = true;
+    westRail.receiveShadow = true;
+    arenaGroup.add(westRail);
+
+    const eastRail = westRail.clone();
+    eastRail.position.x = halfSpan;
+    arenaGroup.add(eastRail);
+
+    // Empat tiang sudut mesin capit
+    const postGeo = new THREE.CylinderGeometry(0.22, 0.25, 7.6, 18);
+    const postMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0c4a6e,
+      emissiveIntensity: 0.3,
+      roughness: 0.25,
+      metalness: 0.65
+    });
+
+    const corners = [
+      [-halfSpan, -halfSpan],
+      [halfSpan, -halfSpan],
+      [-halfSpan, halfSpan],
+      [halfSpan, halfSpan]
+    ];
+    corners.forEach(([cx, cz]) => {
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(cx, 3.5, cz);
+      post.castShadow = true;
+      arenaGroup.add(post);
+
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 16, 16),
+        new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0x854d0e,
+          emissiveIntensity: 0.4,
+          roughness: 0.25
+        })
+      );
+      cap.position.set(cx, 7.35, cz);
+      arenaGroup.add(cap);
+    });
+
+    // Rel gantung atas tempat capit bergerak
+    const gantryBar = new THREE.Mesh(
+      new THREE.BoxGeometry(totalFloorSize + 0.6, 0.22, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0xc084fc, metalness: 0.6, roughness: 0.3 })
+    );
+    gantryBar.position.set(0, 6.8, -halfSpan);
+    arenaGroup.add(gantryBar);
+
+    // Panel kaca depan transparan tipis agar terasa ada kaca mesin capit
+    const frontGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.11,
+      roughness: 0.12,
+      metalness: 0.05,
+      depthWrite: false
+    });
+    const frontGlassPane = new THREE.Mesh(
+      new THREE.PlaneGeometry(totalFloorSize + 0.3, 6.8),
+      frontGlassMat
+    );
+    frontGlassPane.position.set(0, 3.3, halfSpan + 0.06);
+    arenaGroup.add(frontGlassPane);
+
+    // -------------------------------------------------------------------------
+    // 4a-1. Latar Belakang Suasana Mall di Balik Kaca Mesin Capit
+    // -------------------------------------------------------------------------
+    function createMallBackdropTexture() {
+      const texCanvas = document.createElement('canvas');
+      texCanvas.width = 1600;
+      texCanvas.height = 900;
+      const ctx = texCanvas.getContext('2d');
+
+      // Gradasi langit-langit & atmosfer interior mall
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, texCanvas.height);
+      bgGrad.addColorStop(0, '#1e1b4b');
+      bgGrad.addColorStop(0.28, '#2d1e59');
+      bgGrad.addColorStop(0.68, '#462a6e');
+      bgGrad.addColorStop(1, '#23143d');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, texCanvas.width, texCanvas.height);
+
+      // Skylight / kubah cahaya hangat di langit-langit mall
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, 220);
+      skyGrad.addColorStop(0, 'rgba(255, 248, 225, 0.42)');
+      skyGrad.addColorStop(1, 'rgba(255, 248, 225, 0.0)');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(180, 0, 1240, 220);
+
+      // Balok struktur & railing balkon lantai atas mall
+      ctx.fillStyle = '#1d1236';
+      ctx.fillRect(0, 155, texCanvas.width, 24);
+      ctx.fillRect(0, 405, texCanvas.width, 20);
+
+      // Railing kaca balkon lantai atas
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.16)';
+      ctx.fillRect(0, 374, texCanvas.width, 31);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 374);
+      ctx.lineTo(texCanvas.width, 374);
+      ctx.stroke();
+
+      // Tiang-tiang pilar mall berjarak teratur
+      const pillarPositions = [95, 415, 735, 1055, 1375];
+      pillarPositions.forEach((px) => {
+        ctx.fillStyle = '#241645';
+        ctx.fillRect(px - 18, 0, 36, 650);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.fillRect(px - 4, 0, 8, 650);
+      });
+
+      // Deretan toko & papan nama besar yang jelas di lantai atas dan lantai bawah mall
+      const shopSigns = [
+        // Lantai atas
+        { x: 125, y: 205, w: 260, h: 155, accent: '#f472b6', label: 'KIMI TOYS & PLUSH', warm: 'rgba(244, 114, 182, 0.35)' },
+        { x: 445, y: 205, w: 260, h: 155, accent: '#38bdf8', label: 'ARCADE & CLAW', warm: 'rgba(56, 189, 248, 0.35)' },
+        { x: 765, y: 205, w: 260, h: 155, accent: '#facc15', label: 'SUNNY CAFE', warm: 'rgba(250, 204, 21, 0.35)' },
+        { x: 1085, y: 205, w: 260, h: 155, accent: '#a78bfa', label: 'STYLE & FASHION', warm: 'rgba(167, 139, 250, 0.35)' },
+        // Lantai dasar (deretan toko lebar di kiri & kanan koridor)
+        { x: 125, y: 452, w: 260, h: 156, accent: '#34d399', label: 'BOOK & STATIONERY', warm: 'rgba(52, 211, 153, 0.32)' },
+        { x: 445, y: 452, w: 260, h: 156, accent: '#fb7185', label: 'SWEET BAKERY', warm: 'rgba(251, 113, 133, 0.32)' },
+        { x: 1085, y: 452, w: 260, h: 156, accent: '#60a5fa', label: 'GADGET & GAME', warm: 'rgba(96, 165, 250, 0.32)' }
+      ];
+
+      shopSigns.forEach((shop, idx) => {
+        // Interior etalase toko terang agar mudah dikenali sebagai toko
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(shop.x, shop.y, shop.w, shop.h);
+
+        // Cahaya hangat di dalam toko
+        const glow = ctx.createRadialGradient(
+          shop.x + shop.w / 2,
+          shop.y + shop.h / 2 + 10,
+          12,
+          shop.x + shop.w / 2,
+          shop.y + shop.h / 2 + 10,
+          shop.w * 0.72
+        );
+        glow.addColorStop(0, shop.warm);
+        glow.addColorStop(1, 'rgba(254, 240, 138, 0.04)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(shop.x, shop.y, shop.w, shop.h);
+
+        // Rak pajangan & produk warna-warni di dalam toko
+        const shelfTopY = shop.y + 52;
+        const shelfBottomY = shop.y + 106;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.fillRect(shop.x + 14, shelfTopY, shop.w - 28, 6);
+        ctx.fillRect(shop.x + 14, shelfBottomY, shop.w - 28, 6);
+
+        const itemColors = ['#f472b6', '#38bdf8', '#facc15', '#34d399', '#c084fc', '#fb923c'];
+        for (let bx = shop.x + 24; bx < shop.x + shop.w - 34; bx += 34) {
+          ctx.fillStyle = itemColors[(idx + Math.floor((bx - shop.x) / 34)) % itemColors.length];
+          ctx.fillRect(bx, shelfTopY - 24, 20, 24);
+          ctx.fillRect(bx + 4, shelfBottomY - 20, 18, 20);
+        }
+
+        // Kaca etalase toko dengan pantulan diagonal tipis
+        ctx.fillStyle = 'rgba(224, 242, 254, 0.09)';
+        ctx.beginPath();
+        ctx.moveTo(shop.x + 12, shop.y + 8);
+        ctx.lineTo(shop.x + 68, shop.y + 8);
+        ctx.lineTo(shop.x + 36, shop.y + shop.h - 8);
+        ctx.lineTo(shop.x + 12, shop.y + shop.h - 8);
+        ctx.closePath();
+        ctx.fill();
+
+        // Papan nama toko yang tegas di bagian atas etalase
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(shop.x, shop.y - 30, shop.w, 26);
+        ctx.strokeStyle = shop.accent;
+        ctx.lineWidth = 3.5;
+        ctx.strokeRect(shop.x, shop.y - 30, shop.w, 26);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(shop.label, shop.x + shop.w / 2, shop.y - 12);
+      });
+
+      // Lampu gantung bundar ala atrium mall
+      const pendantX = [265, 585, 905, 1225];
+      pendantX.forEach((lx, i) => {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(lx, 0);
+        ctx.lineTo(lx, 78 + (i % 2) * 24);
+        ctx.stroke();
+
+        const lampY = 92 + (i % 2) * 24;
+        const lampGlow = ctx.createRadialGradient(lx, lampY, 4, lx, lampY, 68);
+        lampGlow.addColorStop(0, 'rgba(255, 251, 235, 0.95)');
+        lampGlow.addColorStop(0.45, 'rgba(253, 224, 71, 0.35)');
+        lampGlow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        ctx.fillStyle = lampGlow;
+        ctx.beginPath();
+        ctx.arc(lx, lampY, 68, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      // Lantai koridor mall keramik putih bersih dengan pola ubin & garis nat
+      const floorGrad = ctx.createLinearGradient(0, 620, 0, texCanvas.height);
+      floorGrad.addColorStop(0, '#f8fafc');
+      floorGrad.addColorStop(0.6, '#f1f5f9');
+      floorGrad.addColorStop(1, '#cbd5e1');
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(0, 620, texCanvas.width, texCanvas.height - 620);
+
+      // Garis ubin keramik putih koridor mall
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = 2.5;
+      for (let gx = 0; gx <= texCanvas.width; gx += 120) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 620);
+        ctx.lineTo((gx - texCanvas.width / 2) * 1.45 + texCanvas.width / 2, texCanvas.height);
+        ctx.stroke();
+      }
+      for (let gy = 655; gy < texCanvas.height; gy += 42) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(texCanvas.width, gy);
+        ctx.stroke();
+      }
+
+      const texture = new THREE.CanvasTexture(texCanvas);
+      texture.encoding = THREE.sRGBEncoding;
+      return texture;
+    }
+
+    const mallBackdropGroup = new THREE.Group();
+    scene.add(mallBackdropGroup);
+
+    const mallBackdropTex = createMallBackdropTexture();
+    const mallBackdropMat = new THREE.MeshBasicMaterial({
+      map: mallBackdropTex,
+      side: THREE.DoubleSide
+    });
+
+    // Panel latar belakang tengah, kiri, dan kanan agar terlihat jelas di dalam bingkai kamera
+    const mallWallMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(68, 28),
+      mallBackdropMat
+    );
+    mallWallMesh.position.set(0, 8.2, -halfSpan - 7.5);
+    mallBackdropGroup.add(mallWallMesh);
+
+    // Dinding & lorong mall sisi kiri yang menghadap ke arah kamera
+    const leftMallWallMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(36, 28),
+      mallBackdropMat
+    );
+    leftMallWallMesh.position.set(-16.5, 7.8, -1.5);
+    leftMallWallMesh.rotation.y = Math.PI * 0.44;
+    mallBackdropGroup.add(leftMallWallMesh);
+
+    // Dinding & lorong mall sisi kanan yang menghadap ke arah kamera
+    const rightMallWallMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(36, 28),
+      mallBackdropMat
+    );
+    rightMallWallMesh.position.set(16.5, 7.8, -1.5);
+    rightMallWallMesh.rotation.y = -Math.PI * 0.44;
+    mallBackdropGroup.add(rightMallWallMesh);
+
+    // Pengunjung / orang yang lalu lalang di lorong mall di balik kaca mesin capit
+    const mallShoppers = [];
+    const shopperOutfitColors = [0xf472b6, 0x38bdf8, 0xfacc15, 0x34d399, 0xc084fc, 0xfb923c];
+    const shopperPantsColors = [0x1e293b, 0x334155, 0x312e81, 0x0f172a];
+
+    function createMallShopper(outfitHex, pantsHex, scale = 1) {
+      const group = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      group.add(bodyPivot);
+
+      const shirtMat = new THREE.MeshStandardMaterial({ color: outfitHex, roughness: 0.72 });
+      const trouserMat = new THREE.MeshStandardMaterial({ color: pantsHex, roughness: 0.82 });
+      const headMat = new THREE.MeshStandardMaterial({ color: 0xffd7ba, roughness: 0.65 });
+      const hairMatLocal = new THREE.MeshStandardMaterial({ color: 0x271b3d, roughness: 0.78 });
+
+      const legGeo = new THREE.CylinderGeometry(0.11, 0.1, 0.85, 10);
+      const leftLeg = new THREE.Mesh(legGeo, trouserMat);
+      leftLeg.position.set(-0.18, 0.43, 0);
+      const rightLeg = new THREE.Mesh(legGeo, trouserMat);
+      rightLeg.position.set(0.18, 0.43, 0);
+      bodyPivot.add(leftLeg, rightLeg);
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 0.92, 14), shirtMat);
+      torso.position.set(0, 1.3, 0);
+      bodyPivot.add(torso);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), headMat);
+      head.position.set(0, 2.02, 0);
+      bodyPivot.add(head);
+
+      const hair = new THREE.Mesh(
+        new THREE.SphereGeometry(0.3, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6),
+        hairMatLocal
+      );
+      hair.position.set(0, 2.06, -0.02);
+      bodyPivot.add(hair);
+
+      const armGeo = new THREE.CylinderGeometry(0.08, 0.075, 0.72, 10);
+      const leftArm = new THREE.Mesh(armGeo, shirtMat);
+      leftArm.position.set(-0.4, 1.38, 0);
+      const rightArm = new THREE.Mesh(armGeo, shirtMat);
+      rightArm.position.set(0.4, 1.38, 0);
+      bodyPivot.add(leftArm, rightArm);
+
+      group.scale.setScalar(scale);
+      return {
+        group,
+        bodyPivot,
+        leftLeg,
+        rightLeg,
+        leftArm,
+        rightArm
+      };
+    }
+
+    const shopperCount = 9;
+    for (let i = 0; i < shopperCount; i++) {
+      const outfit = shopperOutfitColors[i % shopperOutfitColors.length];
+      const pants = shopperPantsColors[i % shopperPantsColors.length];
+      const shopperScale = 0.86 + (i % 3) * 0.09;
+      const shopper = createMallShopper(outfit, pants, shopperScale);
+
+      const laneZ = -halfSpan - 5.2 - (i % 3) * 1.45;
+      const dir = i % 2 === 0 ? 1 : -1;
+      const startX = -26 + ((i * 6.2) % 52);
+      const speed = (1.15 + (i % 4) * 0.28) * dir;
+
+      shopper.group.position.set(startX, -0.1, laneZ);
+      shopper.bodyPivot.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+      mallBackdropGroup.add(shopper.group);
+
+      mallShoppers.push({
+        ...shopper,
+        speed,
+        phase: i * 1.35,
+        wrapLimit: 28
+      });
+    }
+
+    // Tambahkan pengunjung di sisi kiri & kanan agar suasana mall terasa penuh hingga ke tepi
+    for (let j = 0; j < 6; j++) {
+      const outfit = shopperOutfitColors[(j + 2) % shopperOutfitColors.length];
+      const pants = shopperPantsColors[(j + 1) % shopperPantsColors.length];
+      const sideShopper = createMallShopper(outfit, pants, 0.92);
+      const isLeft = j < 3;
+      const sideSign = isLeft ? -1 : 1;
+      const depthOffset = -2.2 - (j % 3) * 2.1;
+
+      sideShopper.group.position.set(
+        sideSign * (11.5 + (j % 3) * 2.6),
+        -0.1,
+        -halfSpan + depthOffset
+      );
+      sideShopper.bodyPivot.rotation.y = sideSign * -Math.PI * 0.35;
+      mallBackdropGroup.add(sideShopper.group);
+
+      mallShoppers.push({
+        ...sideShopper,
+        speed: (0.85 + (j % 3) * 0.22) * (isLeft ? 1 : -1),
+        phase: j * 1.7 + 0.5,
+        wrapLimit: 28
+      });
+    }
+
+    function updateMallShoppers(dt) {
+      for (let i = 0; i < mallShoppers.length; i++) {
+        const s = mallShoppers[i];
+        s.group.position.x += s.speed * dt;
+
+        if (s.speed > 0 && s.group.position.x > s.wrapLimit) {
+          s.group.position.x = -s.wrapLimit;
+        } else if (s.speed < 0 && s.group.position.x < -s.wrapLimit) {
+          s.group.position.x = s.wrapLimit;
+        }
+
+        const stride = Math.sin(state.elapsed * 6.2 + s.phase);
+        s.leftLeg.rotation.x = stride * 0.45;
+        s.rightLeg.rotation.x = -stride * 0.45;
+        s.leftArm.rotation.x = -stride * 0.35;
+        s.rightArm.rotation.x = stride * 0.35;
+        s.bodyPivot.position.y = Math.abs(Math.cos(state.elapsed * 6.2 + s.phase)) * 0.05;
+      }
+    }
+
+    // Kabinet mesin capit tetangga di sisi kiri & kanan latar belakang mall
+    const sideMachineGeo = new THREE.BoxGeometry(2.3, 5.6, 2.2);
+    const leftArcadeCabinet = new THREE.Mesh(
+      sideMachineGeo,
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.45 })
+    );
+    leftArcadeCabinet.position.set(-halfSpan - 3.6, 2.4, -halfSpan - 2.2);
+    leftArcadeCabinet.rotation.y = 0.22;
+    mallBackdropGroup.add(leftArcadeCabinet);
+
+    const rightArcadeCabinet = new THREE.Mesh(
+      sideMachineGeo,
+      new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.35, metalness: 0.45 })
+    );
+    rightArcadeCabinet.position.set(halfSpan + 3.6, 2.4, -halfSpan - 2.2);
+    rightArcadeCabinet.rotation.y = -0.22;
+    mallBackdropGroup.add(rightArcadeCabinet);
+
+    // -------------------------------------------------------------------------
+    // 4a-2. Orang / Pemain di Balik Kaca Mesin Capit (Sisi Depan)
+    // -------------------------------------------------------------------------
+    const operatorGroup = new THREE.Group();
+    operatorGroup.position.set(0, 0, halfSpan + 2.35);
+    scene.add(operatorGroup);
+
+    const operatorTorsoPivot = new THREE.Group();
+    operatorTorsoPivot.position.set(0, 1.35, 0);
+    operatorGroup.add(operatorTorsoPivot);
+
+    const operatorHeadPivot = new THREE.Group();
+    operatorHeadPivot.position.set(0, 1.35, 0.06);
+    operatorTorsoPivot.add(operatorHeadPivot);
+
+    const hoodieMat = new THREE.MeshStandardMaterial({
+      color: 0x6366f1,
+      roughness: 0.78,
+      metalness: 0.04
+    });
+    const hoodieTrimMat = new THREE.MeshStandardMaterial({
+      color: 0xf472b6,
+      roughness: 0.65,
+      metalness: 0.08
+    });
+    const skinMat = new THREE.MeshStandardMaterial({
+      color: 0xffd7ba,
+      roughness: 0.62,
+      metalness: 0.02
+    });
+    const hairMat = new THREE.MeshStandardMaterial({
+      color: 0x271b3d,
+      roughness: 0.75,
+      metalness: 0.05
+    });
+    const pantsMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.8,
+      metalness: 0.08
+    });
+    const eyeMat = new THREE.MeshStandardMaterial({
+      color: 0x1e1b4b,
+      roughness: 0.25
+    });
+
+    // Kaki & sepatu operator
+    [-0.32, 0.32].forEach((lx) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 1.35, 14), pantsMat);
+      leg.position.set(lx, 0.68, 0);
+      leg.castShadow = true;
+      operatorGroup.add(leg);
+
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.52), hoodieTrimMat);
+      shoe.position.set(lx, 0.1, 0.08);
+      shoe.castShadow = true;
+      operatorGroup.add(shoe);
+    });
+
+    // Badan hoodie operator
+    const opTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 1.32, 18), hoodieMat);
+    opTorso.position.set(0, 0.66, 0);
+    opTorso.castShadow = true;
+    operatorTorsoPivot.add(opTorso);
+
+    // Topi hoodie / kerah
+    const opCollar = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.08, 10, 20), hoodieTrimMat);
+    opCollar.rotation.x = Math.PI / 2;
+    opCollar.position.set(0, 1.28, 0.02);
+    operatorTorsoPivot.add(opCollar);
+
+    // Kepala & rambut operator menghadap ke arah arena mesin capit (-Z)
+    const opHead = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 18), skinMat);
+    opHead.castShadow = true;
+    operatorHeadPivot.add(opHead);
+
+    const opHairCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.445, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      hairMat
+    );
+    opHairCap.rotation.x = -0.25;
+    opHairCap.position.set(0, 0.04, 0.04);
+    opHairCap.castShadow = true;
+    operatorHeadPivot.add(opHairCap);
+
+    // Mata & ekspresi fokus operator menghadap ke depan (-Z)
+    [-0.14, 0.14].forEach((ex) => {
+      const opEye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), eyeMat);
+      opEye.position.set(ex, 0.03, -0.39);
+      operatorHeadPivot.add(opEye);
+    });
+
+    const opMouth = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.045, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0x9f1239, roughness: 0.5 })
+    );
+    opMouth.position.set(0, -0.14, -0.4);
+    operatorHeadPivot.add(opMouth);
+
+    // Meja / konsol kontrol mesin capit di depan operator
+    const consoleGroup = new THREE.Group();
+    consoleGroup.position.set(0, 0, halfSpan + 1.05);
+    scene.add(consoleGroup);
+
+    const consoleDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 0.26, 1.15),
+      new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.4, metalness: 0.45 })
+    );
+    consoleDeck.position.set(0, 1.32, 0);
+    consoleDeck.castShadow = true;
+    consoleDeck.receiveShadow = true;
+    consoleGroup.add(consoleDeck);
+
+    // Joystick & tombol aksi di konsol
+    const joystickPivot = new THREE.Group();
+    joystickPivot.position.set(-0.68, 1.45, 0.05);
+    consoleGroup.add(joystickPivot);
+
+    const stickBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.2, 0.08, 14),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+    );
+    joystickPivot.add(stickBase);
+
+    const clawMetalMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      metalness: 0.75,
+      roughness: 0.25
+    });
+
+    const stickShaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, 0.36, 10),
+      clawMetalMat
+    );
+    stickShaft.position.y = 0.2;
+    stickShaft.castShadow = true;
+    joystickPivot.add(stickShaft);
+
+    const stickBall = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 14, 14),
+      new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.3 })
+    );
+    stickBall.position.y = 0.38;
+    stickBall.castShadow = true;
+    joystickPivot.add(stickBall);
+
+    const actionButtonMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.2, 0.14, 16),
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.45,
+        roughness: 0.25
+      })
+    );
+    actionButtonMesh.position.set(0.68, 1.48, 0.05);
+    actionButtonMesh.castShadow = true;
+    consoleGroup.add(actionButtonMesh);
+
+    // Lengan kiri (menggerakkan joystick) & lengan kanan (menekan tombol capit)
+    const leftArmPivot = new THREE.Group();
+    leftArmPivot.position.set(-0.54, 1.12, -0.05);
+    operatorTorsoPivot.add(leftArmPivot);
+    const leftForearm = createPillMesh(0.11, 0.52, hoodieTrimMat, true);
+    leftForearm.rotation.x = -Math.PI * 0.44;
+    leftForearm.rotation.z = -0.14;
+    leftForearm.position.set(-0.06, -0.12, -0.32);
+    leftArmPivot.add(leftForearm);
+
+    const rightArmPivot = new THREE.Group();
+    rightArmPivot.position.set(0.54, 1.12, -0.05);
+    operatorTorsoPivot.add(rightArmPivot);
+    const rightForearm = createPillMesh(0.11, 0.52, hoodieTrimMat, true);
+    rightForearm.rotation.x = -Math.PI * 0.44;
+    rightForearm.rotation.z = 0.14;
+    rightForearm.position.set(0.06, -0.12, -0.32);
+    rightArmPivot.add(rightForearm);
+
+    // Memperbarui gerakan orang di balik kaca agar selaras dengan posisi & status capit
+    function updateClawOperator(dt) {
+      const normalizedX = Math.max(-1, Math.min(1, state.clawPos.x / (ARENA_HALF_SIZE - 1.1)));
+      const normalizedZ = Math.max(-1, Math.min(1, state.clawPos.z / (ARENA_HALF_SIZE - 1.1)));
+      const isDroppingOrGrabbing = state.clawState === 'drop' || state.clawState === 'grab';
+
+      // Orang, badan, dan kepala tetap diam di tempat; nampan/konsol juga tetap diam
+      operatorGroup.position.x = 0;
+      consoleGroup.position.x = 0;
+      operatorTorsoPivot.rotation.x = 0;
+      operatorTorsoPivot.rotation.z = 0;
+      operatorHeadPivot.rotation.x = 0;
+      operatorHeadPivot.rotation.y = 0;
+
+      // Joystick miring sesuai pergerakan capit dan tangan mengikutinya seolah mengarahkan joystick
+      const stickTiltZ = -normalizedX * 0.45;
+      const stickTiltX = normalizedZ * 0.25 + Math.sin(state.elapsed * 5) * 0.05;
+      joystickPivot.rotation.z = stickTiltZ;
+      joystickPivot.rotation.x = stickTiltX;
+
+      leftArmPivot.rotation.z = -normalizedX * 0.26;
+      leftArmPivot.rotation.x = -stickTiltX * 0.75 + Math.sin(state.elapsed * 6) * 0.04;
+
+      // Tombol biru tertekan saat capit turun atau mencapit, dengan tangan kanan ikut bergerak
+      const btnPressY = isDroppingOrGrabbing ? 1.41 : 1.48;
+      actionButtonMesh.position.y += (btnPressY - actionButtonMesh.position.y) * Math.min(1, 16 * dt);
+      rightArmPivot.rotation.x = isDroppingOrGrabbing ? -0.24 : Math.sin(state.elapsed * 3.5) * 0.03;
+      rightArmPivot.rotation.z = -normalizedX * 0.08;
+    }
+
+    // -------------------------------------------------------------------------
+    // 4b. Keramaian Boneka Sejenis Kimi Warna-Warni Pastel di Lantai Arena
+    // -------------------------------------------------------------------------
+    // Helper geometri pil kompatibel Three.js r128 (pengganti CapsuleGeometry)
+    function createPillMesh(radius, cylinderHeight, material, castShadow = true) {
+      const group = new THREE.Group();
+      if (cylinderHeight > 0) {
+        const cyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius, radius, cylinderHeight, 14),
+          material
+        );
+        cyl.castShadow = castShadow;
+        group.add(cyl);
+      }
+      const topCap = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 14, 10),
+        material
+      );
+      topCap.position.y = cylinderHeight * 0.5;
+      topCap.castShadow = castShadow;
+
+      const botCap = new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 14, 10),
+        material
+      );
+      botCap.position.y = -cylinderHeight * 0.5;
+      botCap.castShadow = castShadow;
+
+      group.add(topCap, botCap);
+      return group;
+    }
+
+    const pastelPlushPalettes = [
+      { name: 'mint', body: 0xbefae2, accent: 0x6ee7b7, ribbon: 0xf9a8d4 },
+      { name: 'lavender', body: 0xe9d5ff, accent: 0xc4b5fd, ribbon: 0xfde68a },
+      { name: 'peach', body: 0xffedd5, accent: 0xfdba74, ribbon: 0x93c5fd },
+      { name: 'sky', body: 0xdbeafe, accent: 0x7dd3fc, ribbon: 0xfda4af },
+      { name: 'butter', body: 0xfef9c3, accent: 0xfde047, ribbon: 0xc4b5fd },
+      { name: 'rose', body: 0xffe4e6, accent: 0xfba5c3, ribbon: 0x6ee7b7 }
+    ];
+
+    const floorPlushies = [];
+
+    // Membuat boneka sejenis Kimi dengan siluet identik (badan, kepala, telinga, lengan, wajah)
+    function createPlushCompanion(palette, scale = 0.72) {
+      const root = new THREE.Group();
+      const bodyGroup = new THREE.Group();
+      root.add(bodyGroup);
+
+      const mainMat = new THREE.MeshStandardMaterial({
+        color: palette.body,
+        roughness: 0.88,
+        metalness: 0.02
+      });
+      const accentMat = new THREE.MeshStandardMaterial({
+        color: palette.accent,
+        roughness: 0.82,
+        metalness: 0.02
+      });
+      const bowMat = new THREE.MeshStandardMaterial({
+        color: palette.ribbon,
+        roughness: 0.45,
+        metalness: 0.12
+      });
+      const plushEyeMat = new THREE.MeshStandardMaterial({
+        color: 0x1e1b4b,
+        roughness: 0.3
+      });
+      const plushCheekMat = new THREE.MeshStandardMaterial({
+        color: 0xfb7185,
+        roughness: 0.7
+      });
+
+      const compTorso = new THREE.Mesh(new THREE.SphereGeometry(0.52, 18, 16), mainMat);
+      compTorso.scale.set(1.05, 0.92, 0.96);
+      compTorso.position.y = 0.46;
+      compTorso.castShadow = true;
+      compTorso.receiveShadow = true;
+      bodyGroup.add(compTorso);
+
+      const compHead = new THREE.Mesh(new THREE.SphereGeometry(0.48, 18, 16), mainMat);
+      compHead.scale.set(1.12, 0.98, 1.02);
+      compHead.position.y = 1.08;
+      compHead.castShadow = true;
+      compHead.receiveShadow = true;
+      bodyGroup.add(compHead);
+
+      function makeCompanionEar(side) {
+        const earPivot = new THREE.Group();
+        const outer = createPillMesh(0.14, 0.42, mainMat, true);
+        outer.position.y = 0.25;
+
+        const inner = createPillMesh(0.08, 0.28, accentMat, false);
+        inner.position.set(0, 0.25, 0.06);
+
+        earPivot.add(outer, inner);
+        earPivot.position.set(side * 0.28, 1.42, -0.02);
+        earPivot.rotation.z = -side * 0.28;
+        earPivot.rotation.x = 0.12;
+        return { pivot: earPivot, baseZ: -side * 0.28 };
+      }
+
+      const leftCompEar = makeCompanionEar(-1);
+      const rightCompEar = makeCompanionEar(1);
+      bodyGroup.add(leftCompEar.pivot, rightCompEar.pivot);
+
+      const leftCompArm = createPillMesh(0.11, 0.22, accentMat, true);
+      leftCompArm.position.set(-0.54, 0.62, 0.08);
+      leftCompArm.rotation.z = 0.75;
+
+      const rightCompArm = createPillMesh(0.11, 0.22, accentMat, true);
+      rightCompArm.position.set(0.54, 0.62, 0.08);
+      rightCompArm.rotation.z = -0.75;
+      bodyGroup.add(leftCompArm, rightCompArm);
+
+      const leftCompFoot = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), accentMat);
+      leftCompFoot.scale.set(1.05, 0.75, 1.3);
+      leftCompFoot.position.set(-0.24, 0.14, 0.12);
+      leftCompFoot.castShadow = true;
+
+      const rightCompFoot = leftCompFoot.clone();
+      rightCompFoot.position.x = 0.24;
+      bodyGroup.add(leftCompFoot, rightCompFoot);
+
+      const compBowCenter = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), bowMat);
+      compBowCenter.position.set(0, 0.74, 0.44);
+      const compBowL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.07), bowMat);
+      compBowL.position.set(-0.14, 0.74, 0.43);
+      compBowL.rotation.z = 0.25;
+      const compBowR = compBowL.clone();
+      compBowR.position.x = 0.14;
+      compBowR.rotation.z = -0.25;
+      bodyGroup.add(compBowCenter, compBowL, compBowR);
+
+      const compEyeGeo = new THREE.SphereGeometry(0.082, 12, 12);
+      const compEyeL = new THREE.Mesh(compEyeGeo, plushEyeMat);
+      compEyeL.scale.set(0.9, 1.25, 0.6);
+      compEyeL.position.set(-0.19, 1.12, 0.45);
+      const compEyeR = compEyeL.clone();
+      compEyeR.position.x = 0.19;
+
+      const compCheekGeo = new THREE.SphereGeometry(0.085, 10, 10);
+      const compCheekL = new THREE.Mesh(compCheekGeo, plushCheekMat);
+      compCheekL.scale.set(1.25, 0.7, 0.45);
+      compCheekL.position.set(-0.31, 0.99, 0.42);
+      const compCheekR = compCheekL.clone();
+      compCheekR.position.x = 0.31;
+
+      bodyGroup.add(compEyeL, compEyeR, compCheekL, compCheekR);
+
+      bodyGroup.scale.setScalar(scale);
+      return {
+        root,
+        bodyGroup,
+        leftEar: leftCompEar,
+        rightEar: rightCompEar,
+        baseScale: scale
+      };
+    }
+
+    // Sebar boneka pastel di sekitar arena tanpa menghalangi jalur utama Kimi
+    const floorPlushSpots = [
+      { x: -5.5, z: -5.2, yaw: 0.45, scale: 0.68, paletteIdx: 0 },
+      { x: -2.4, z: -5.7, yaw: 0.18, scale: 0.62, paletteIdx: 1 },
+      { x: 2.5, z: -5.6, yaw: -0.25, scale: 0.66, paletteIdx: 2 },
+      { x: 5.4, z: -5.1, yaw: -0.55, scale: 0.7, paletteIdx: 3 },
+      { x: -5.8, z: -1.6, yaw: 0.85, scale: 0.64, paletteIdx: 4 },
+      { x: 5.7, z: -1.9, yaw: -0.9, scale: 0.65, paletteIdx: 5 },
+      { x: -5.6, z: 2.3, yaw: 1.1, scale: 0.68, paletteIdx: 2 },
+      { x: 5.6, z: 2.1, yaw: -1.05, scale: 0.63, paletteIdx: 0 },
+      { x: -4.8, z: 5.5, yaw: 0.65, scale: 0.66, paletteIdx: 3 },
+      { x: 4.9, z: 5.4, yaw: -0.7, scale: 0.7, paletteIdx: 1 },
+      { x: -2.9, z: 5.8, yaw: 0.25, scale: 0.6, paletteIdx: 5 },
+      { x: 3.1, z: 5.7, yaw: -0.3, scale: 0.62, paletteIdx: 4 }
+    ];
+
+    floorPlushSpots.forEach((spot, idx) => {
+      const palette = pastelPlushPalettes[spot.paletteIdx % pastelPlushPalettes.length];
+      const comp = createPlushCompanion(palette, spot.scale);
+      comp.root.position.set(spot.x, 0, spot.z);
+      comp.bodyGroup.rotation.y = spot.yaw;
+      scene.add(comp.root);
+
+      floorPlushies.push({
+        ...comp,
+        baseX: spot.x,
+        baseZ: spot.z,
+        baseYaw: spot.yaw,
+        phase: idx * 0.85,
+        impulse: 0
+      });
+    });
+
+    function triggerFloorPlushImpulse(sourcePos, radius, strength) {
+      for (let i = 0; i < floorPlushies.length; i++) {
+        const p = floorPlushies[i];
+        const dist = Math.hypot(p.baseX - sourcePos.x, p.baseZ - sourcePos.z);
+        if (dist <= radius) {
+          const factor = 1 - dist / radius;
+          p.impulse = Math.min(1.4, p.impulse + strength * factor);
+        }
+      }
+    }
+
+    function updateFloorPlushies(dt) {
+      for (let i = 0; i < floorPlushies.length; i++) {
+        const p = floorPlushies[i];
+        p.impulse = Math.max(0, p.impulse - dt * 2.6);
+
+        const idleBob = Math.abs(Math.sin(state.elapsed * 2.6 + p.phase)) * 0.05;
+        const reactHop = Math.abs(Math.sin(state.elapsed * 22 + p.phase)) * p.impulse * 0.24;
+        p.bodyGroup.position.y = idleBob + reactHop;
+
+        const swayZ = Math.sin(state.elapsed * 2.1 + p.phase) * 0.06 + Math.cos(state.elapsed * 18 + p.phase) * p.impulse * 0.14;
+        p.bodyGroup.rotation.z = swayZ;
+        p.bodyGroup.rotation.y = p.baseYaw + Math.sin(state.elapsed * 1.4 + p.phase) * 0.08;
+
+        const squash = 1 + p.impulse * 0.12 * Math.sin(state.elapsed * 24 + p.phase);
+        const stretch = 1 - p.impulse * 0.08 * Math.sin(state.elapsed * 24 + p.phase);
+        p.bodyGroup.scale.set(p.baseScale * squash, p.baseScale * stretch, p.baseScale * squash);
+
+        const earWave = Math.sin(state.elapsed * 3.4 + p.phase) * 0.08 + p.impulse * 0.22;
+        p.leftEar.pivot.rotation.z = p.leftEar.baseZ + earWave;
+        p.rightEar.pivot.rotation.z = p.rightEar.baseZ - earWave;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. Karakter Protagonis: Kimi (Plushie Lucu Hasil Mesin Capit)
+    // -------------------------------------------------------------------------
+    const kimiRoot = new THREE.Group();
+    const kimiBodyGroup = new THREE.Group();
+    kimiRoot.add(kimiBodyGroup);
+    scene.add(kimiRoot);
+
+    const plushCreamMat = new THREE.MeshStandardMaterial({
+      color: 0xfff1f5,
+      roughness: 0.88,
+      metalness: 0.02
+    });
+    const plushPinkMat = new THREE.MeshStandardMaterial({
+      color: 0xf9a8d4,
+      roughness: 0.82,
+      metalness: 0.02
+    });
+    const cheekMat = new THREE.MeshStandardMaterial({
+      color: 0xfb7185,
+      roughness: 0.7
+    });
+    const ribbonMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      roughness: 0.45,
+      metalness: 0.15
+    });
+
+    // Badan boneka bulat berisi
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.52, 24, 20), plushCreamMat);
+    torso.scale.set(1.05, 0.92, 0.96);
+    torso.position.y = 0.46;
+    torso.castShadow = true;
+    kimiBodyGroup.add(torso);
+
+    // Kepala boneka besar & menggemaskan
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.48, 24, 20), plushCreamMat);
+    head.scale.set(1.12, 0.98, 1.02);
+    head.position.y = 1.08;
+    head.castShadow = true;
+    kimiBodyGroup.add(head);
+
+    // Telinga panjang lembut (kiri & kanan)
+    // Menggunakan gabungan Cylinder + Sphere caps karena THREE.CapsuleGeometry baru tersedia di r142+
+    function createPlushPillGeometry(radius, length) {
+      const group = new THREE.Group();
+      const cyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius, length, 12),
+        plushCreamMat
+      );
+      cyl.castShadow = true;
+
+      const capGeo = new THREE.SphereGeometry(radius, 12, 10);
+      const topCap = new THREE.Mesh(capGeo, plushCreamMat);
+      topCap.position.y = length / 2;
+      topCap.castShadow = true;
+
+      const bottomCap = new THREE.Mesh(capGeo, plushCreamMat);
+      bottomCap.position.y = -length / 2;
+      bottomCap.castShadow = true;
+
+      group.add(cyl, topCap, bottomCap);
+      return group;
+    }
+
+    function createEar(side) {
+      const earGroup = new THREE.Group();
+      const outerEar = createPlushPillGeometry(0.14, 0.42);
+      outerEar.position.y = 0.25;
+      earGroup.add(outerEar);
+
+      const innerEarCyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 0.28, 10),
+        plushPinkMat
+      );
+      const innerCapGeo = new THREE.SphereGeometry(0.08, 10, 8);
+      const innerTop = new THREE.Mesh(innerCapGeo, plushPinkMat);
+      innerTop.position.y = 0.14;
+      const innerBottom = new THREE.Mesh(innerCapGeo, plushPinkMat);
+      innerBottom.position.y = -0.14;
+
+      const innerEar = new THREE.Group();
+      innerEar.add(innerEarCyl, innerTop, innerBottom);
+      innerEar.position.set(0, 0.25, 0.06);
+      earGroup.add(innerEar);
+
+      earGroup.position.set(side * 0.28, 1.42, -0.02);
+      earGroup.rotation.z = -side * 0.28;
+      earGroup.rotation.x = 0.12;
+      return earGroup;
+    }
+
+    const leftEar = createEar(-1);
+    const rightEar = createEar(1);
+    kimiBodyGroup.add(leftEar, rightEar);
+
+    // Tangan/lengan kecil boneka
+    function createArmMesh(side) {
+      const armGroup = new THREE.Group();
+      const cyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.22, 10),
+        plushPinkMat
+      );
+      cyl.castShadow = true;
+
+      const capGeo = new THREE.SphereGeometry(0.11, 10, 8);
+      const topCap = new THREE.Mesh(capGeo, plushPinkMat);
+      topCap.position.y = 0.11;
+      topCap.castShadow = true;
+
+      const bottomCap = new THREE.Mesh(capGeo, plushPinkMat);
+      bottomCap.position.y = -0.11;
+      bottomCap.castShadow = true;
+
+      armGroup.add(cyl, topCap, bottomCap);
+      armGroup.position.set(side * 0.54, 0.62, 0.08);
+      armGroup.rotation.z = -side * 0.75;
+      return armGroup;
+    }
+
+    const leftArm = createArmMesh(-1);
+    const rightArm = createArmMesh(1);
+    kimiBodyGroup.add(leftArm, rightArm);
+
+    // Kaki kecil boneka
+    const leftFoot = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), plushPinkMat);
+    leftFoot.scale.set(1.05, 0.75, 1.3);
+    leftFoot.position.set(-0.24, 0.14, 0.12);
+    leftFoot.castShadow = true;
+
+    const rightFoot = leftFoot.clone();
+    rightFoot.position.x = 0.24;
+    kimiBodyGroup.add(leftFoot, rightFoot);
+
+    // Pita biru ciri khas di leher Kimi
+    const bowCenter = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), ribbonMat);
+    bowCenter.position.set(0, 0.74, 0.44);
+    const bowLeft = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.07), ribbonMat);
+    bowLeft.position.set(-0.14, 0.74, 0.43);
+    bowLeft.rotation.z = 0.25;
+    const bowRight = bowLeft.clone();
+    bowRight.position.x = 0.14;
+    bowRight.rotation.z = -0.25;
+    kimiBodyGroup.add(bowCenter, bowLeft, bowRight);
+
+    // Mata ekspresif & pipi merona
+    const eyeGeo = new THREE.SphereGeometry(0.082, 14, 14);
+    const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+    leftEye.scale.set(0.9, 1.25, 0.6);
+    leftEye.position.set(-0.19, 1.12, 0.45);
+
+    const rightEye = leftEye.clone();
+    rightEye.position.x = 0.19;
+
+    const cheekGeo = new THREE.SphereGeometry(0.085, 12, 12);
+    const leftCheek = new THREE.Mesh(cheekGeo, cheekMat);
+    leftCheek.scale.set(1.25, 0.7, 0.45);
+    leftCheek.position.set(-0.31, 0.99, 0.42);
+
+    const rightCheek = leftCheek.clone();
+    rightCheek.position.x = 0.31;
+
+    kimiBodyGroup.add(leftEye, rightEye, leftCheek, rightCheek);
+
+    // -------------------------------------------------------------------------
+    // 5b. Tumpukan Boneka NPC Pastel di Lantai Arena (Bulu & Pita Berwarna Pastel)
+    // -------------------------------------------------------------------------
+    const npcPlushies = [];
+
+    // Palet warna pastel kaya untuk bulu/badan NPC beserta aksen telinga & pita serasi
+    const pastelNpcPalettes = [
+      { fur: 0x86efac, earInner: 0x4ade80, bow: 0xf472b6 }, // Pastel Mint
+      { fur: 0xc4b5fd, earInner: 0xa78bfa, bow: 0xfde047 }, // Pastel Lavender
+      { fur: 0xfdba74, earInner: 0xfb923c, bow: 0x38bdf8 }, // Pastel Peach
+      { fur: 0x7dd3fc, earInner: 0x38bdf8, bow: 0xfb7185 }, // Pastel Sky Blue
+      { fur: 0xfef08a, earInner: 0xfacc15, bow: 0xc084fc }, // Pastel Butter Yellow
+      { fur: 0xf9a8d4, earInner: 0xf472b6, bow: 0x34d399 }, // Pastel Rose Pink
+      { fur: 0xe9d5ff, earInner: 0xd8b4fe, bow: 0xfb923c }  // Pastel Lilac
+    ];
+
+    function buildNpcPlushMesh(palette, scaleFactor) {
+      const root = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      root.add(bodyPivot);
+
+      // Material bulu utama NPC dibuat unik per boneka agar warna kulit/bulunya benar-benar berubah
+      const furMat = new THREE.MeshStandardMaterial({
+        color: palette.fur,
+        roughness: 0.86,
+        metalness: 0.02
+      });
+      const innerEarMat = new THREE.MeshStandardMaterial({
+        color: palette.earInner,
+        roughness: 0.8,
+        metalness: 0.02
+      });
+      const npcBowMat = new THREE.MeshStandardMaterial({
+        color: palette.bow,
+        roughness: 0.45,
+        metalness: 0.12
+      });
+
+      // Helper geometri kapsul (Cylinder + Sphere caps) untuk kompatibilitas Three.js r128
+      function makeCapsulePart(radius, length, mat, castShadow = true) {
+        const partGroup = new THREE.Group();
+        const cyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius, radius, length, 10),
+          mat
+        );
+        cyl.castShadow = castShadow;
+        partGroup.add(cyl);
+
+        const capGeo = new THREE.SphereGeometry(radius, 10, 8);
+        const topCap = new THREE.Mesh(capGeo, mat);
+        topCap.position.y = length * 0.5;
+        topCap.castShadow = castShadow;
+
+        const botCap = new THREE.Mesh(capGeo, mat);
+        botCap.position.y = -length * 0.5;
+        botCap.castShadow = castShadow;
+
+        partGroup.add(topCap, botCap);
+        return partGroup;
+      }
+
+      const npcTorso = new THREE.Mesh(new THREE.SphereGeometry(0.46, 18, 16), furMat);
+      npcTorso.scale.set(1.05, 0.9, 0.96);
+      npcTorso.position.y = 0.4;
+      npcTorso.castShadow = true;
+      npcTorso.receiveShadow = true;
+      bodyPivot.add(npcTorso);
+
+      const npcHead = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 16), furMat);
+      npcHead.scale.set(1.12, 0.98, 1.02);
+      npcHead.position.y = 0.94;
+      npcHead.castShadow = true;
+      npcHead.receiveShadow = true;
+      bodyPivot.add(npcHead);
+
+      [-1, 1].forEach((side) => {
+        const earWrap = new THREE.Group();
+        const outer = makeCapsulePart(0.115, 0.34, furMat, true);
+        outer.position.y = 0.2;
+
+        const inner = makeCapsulePart(0.065, 0.22, innerEarMat, false);
+        inner.position.set(0, 0.2, 0.05);
+
+        earWrap.add(outer, inner);
+        earWrap.position.set(side * 0.24, 1.24, -0.02);
+        earWrap.rotation.z = -side * 0.32;
+        earWrap.rotation.x = 0.14;
+        bodyPivot.add(earWrap);
+
+        const arm = makeCapsulePart(0.095, 0.18, furMat, true);
+        arm.position.set(side * 0.47, 0.54, 0.06);
+        arm.rotation.z = -side * 0.78;
+        bodyPivot.add(arm);
+
+        const foot = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), innerEarMat);
+        foot.scale.set(1.05, 0.72, 1.25);
+        foot.position.set(side * 0.2, 0.12, 0.1);
+        foot.castShadow = true;
+        bodyPivot.add(foot);
+
+        const cheek = new THREE.Mesh(cheekGeo, cheekMat);
+        cheek.scale.set(1.1, 0.65, 0.4);
+        cheek.position.set(side * 0.26, 0.86, 0.37);
+        bodyPivot.add(cheek);
+
+        const eye = new THREE.Mesh(eyeGeo, eyeMat);
+        eye.scale.set(0.85, 1.15, 0.55);
+        eye.position.set(side * 0.16, 0.97, 0.39);
+        bodyPivot.add(eye);
+      });
+
+      const bowCenter = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), npcBowMat);
+      bowCenter.position.set(0, 0.64, 0.39);
+      const bowWingL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.06), npcBowMat);
+      bowWingL.position.set(-0.11, 0.64, 0.38);
+      bowWingL.rotation.z = 0.24;
+      const bowWingR = bowWingL.clone();
+      bowWingR.position.x = 0.11;
+      bowWingR.rotation.z = -0.24;
+      bodyPivot.add(bowCenter, bowWingL, bowWingR);
+
+      root.scale.setScalar(scaleFactor);
+      return { root, bodyPivot };
+    }
+
+    function createStackedNpcPiles() {
+      // Pusat klaster organik di area lantai sambil menyisakan ruang gerak lega di sekitar Kimi (0, 0, 2.2)
+      const pileCenters = [
+        { x: -4.4, z: -4.1, count: 4 },
+        { x: 4.3, z: -4.0, count: 3 },
+        { x: -4.7, z: 0.4, count: 3 },
+        { x: 4.6, z: 0.8, count: 4 },
+        { x: -3.9, z: 4.5, count: 3 },
+        { x: 3.8, z: 4.6, count: 3 },
+        { x: 0.2, z: -4.6, count: 3 }
+      ];
+
+      let paletteCursor = 0;
+
+      pileCenters.forEach((pile, pileIdx) => {
+        for (let i = 0; i < pile.count; i++) {
+          const palette = pastelNpcPalettes[paletteCursor % pastelNpcPalettes.length];
+          paletteCursor++;
+
+          // Boneka di lapisan atas sedikit lebih kecil & bertumpuk di atas punggung/kepala lapisan bawah
+          const layerScale = Math.max(0.68, 0.88 - i * 0.065);
+          const { root, bodyPivot } = buildNpcPlushMesh(palette, layerScale);
+
+          const offsetAngle = (pileIdx * 1.1 + i * 2.15) % (Math.PI * 2);
+          const offsetRadius = i === 0 ? 0 : 0.26 + (i % 2) * 0.16;
+          const px = pile.x + Math.cos(offsetAngle) * offsetRadius;
+          const pz = pile.z + Math.sin(offsetAngle) * offsetRadius;
+          const py = i * 0.48 * layerScale;
+
+          const rotX = i === 0 ? 0 : Math.sin(pileIdx + i * 1.7) * 0.22;
+          const rotY = (pileIdx * 0.8 + i * 1.25) % (Math.PI * 2);
+          const rotZ = i === 0 ? 0 : Math.cos(pileIdx + i * 2.1) * 0.22;
+
+          root.position.set(px, py, pz);
+          root.rotation.set(rotX, rotY, rotZ);
+          scene.add(root);
+
+          npcPlushies.push({
+            root,
+            bodyPivot,
+            baseX: px,
+            baseY: py,
+            baseZ: pz,
+            baseRotX: rotX,
+            baseRotY: rotY,
+            baseRotZ: rotZ,
+            phase: pileIdx * 1.1 + i * 0.9,
+            jiggle: 0
+          });
+        }
+      });
+    }
+
+    // Tambahkan pengunjung di sisi kiri & kanan tepat di depan dinding mall samping agar terlihat di kamera
+    for (let j = 0; j < 8; j++) {
+      const outfit = shopperOutfitColors[(j + 2) % shopperOutfitColors.length];
+      const pants = shopperPantsColors[(j + 1) % shopperPantsColors.length];
+      const sideShopper = createMallShopper(outfit, pants, 1.05);
+      const isLeft = j < 4;
+      const sideSign = isLeft ? -1 : 1;
+      const zPos = -7.5 + (j % 4) * 3.4;
+
+      sideShopper.group.position.set(
+        sideSign * 14.2,
+        -0.1,
+        zPos
+      );
+      sideShopper.bodyPivot.rotation.y = isLeft ? 0 : Math.PI;
+      mallBackdropGroup.add(sideShopper.group);
+
+      mallShoppers.push({
+        ...sideShopper,
+        axis: 'z',
+        speed: (1.2 + (j % 3) * 0.3) * (j % 2 === 0 ? 1 : -1),
+        phase: j * 1.7 + 0.5,
+        minBound: -9.5,
+        maxBound: 7.5
+      });
+    }
+
+    createStackedNpcPiles();
+
+    // -------------------------------------------------------------------------
+    // 6. Capit Mekanik Raksasa & Indikator Cincin Peringatan di Lantai
+    // -------------------------------------------------------------------------
+    const clawGroup = new THREE.Group();
+    scene.add(clawGroup);
+
+    const clawAccentMat = new THREE.MeshStandardMaterial({
+      color: 0xf43f5e,
+      emissive: 0x881337,
+      emissiveIntensity: 0.35,
+      metalness: 0.4,
+      roughness: 0.3
+    });
+
+    // Kabel/batang penyangga capit dari atas
+    const cableMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.09, 8, 12),
+      clawMetalMat
+    );
+    cableMesh.position.y = 4.2;
+    clawGroup.add(cableMesh);
+
+    // Rumah motor capit
+    const clawHousing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.72, 0.85, 0.9, 20),
+      clawAccentMat
+    );
+    clawHousing.position.y = 0.35;
+    clawHousing.castShadow = true;
+    clawGroup.add(clawHousing);
+
+    // 3 jari capit yang membuka & mencapit
+    const jawPivots = [];
+    for (let i = 0; i < 3; i++) {
+      const angle = (i * Math.PI * 2) / 3;
+      const armPivot = new THREE.Group();
+      armPivot.position.set(Math.cos(angle) * 0.56, -0.05, Math.sin(angle) * 0.56);
+      armPivot.rotation.y = -angle;
+
+      const upperSegment = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.88, 0.22),
+        clawMetalMat
+      );
+      upperSegment.position.set(0.18, -0.36, 0);
+      upperSegment.rotation.z = -0.32;
+      upperSegment.castShadow = true;
+
+      const lowerTip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.65, 0.2),
+        clawAccentMat
+      );
+      lowerTip.position.set(0.42, -0.86, 0);
+      lowerTip.rotation.z = 0.45;
+      lowerTip.castShadow = true;
+
+      armPivot.add(upperSegment, lowerTip);
+      clawGroup.add(armPivot);
+      jawPivots.push(armPivot);
+    }
+
+    // Cincin peringatan & bayangan di lantai
+    const warningGroup = new THREE.Group();
+    warningGroup.position.y = 0.03;
+    scene.add(warningGroup);
+
+    const outerRingGeo = new THREE.RingGeometry(1.15, 1.42, 40);
+    const outerRingMat = new THREE.MeshBasicMaterial({
+      color: 0xf43f5e,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.65
+    });
+    const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+    outerRing.rotation.x = -Math.PI / 2;
+    warningGroup.add(outerRing);
+
+    const innerZoneGeo = new THREE.CircleGeometry(1.15, 36);
+    const innerZoneMat = new THREE.MeshBasicMaterial({
+      color: 0xfb7185,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.16
+    });
+    const innerZone = new THREE.Mesh(innerZoneGeo, innerZoneMat);
+    innerZone.rotation.x = -Math.PI / 2;
+    warningGroup.add(innerZone);
+
+    // -------------------------------------------------------------------------
+    // 7. Kapsul Rintangan Jatuh & Bintang Bonus
+    // -------------------------------------------------------------------------
+    const capsules = [];
+    const stars = [];
+
+    function createCapsuleMesh(mat) {
+      const capGroup = new THREE.Group();
+      const cyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.36, 0.42, 14),
+        mat
+      );
+      cyl.castShadow = true;
+
+      const domeGeo = new THREE.SphereGeometry(0.36, 14, 10);
+      const topDome = new THREE.Mesh(domeGeo, mat);
+      topDome.position.y = 0.21;
+      topDome.castShadow = true;
+
+      const bottomDome = new THREE.Mesh(domeGeo, mat);
+      bottomDome.position.y = -0.21;
+      bottomDome.castShadow = true;
+
+      capGroup.add(cyl, topDome, bottomDome);
+      return capGroup;
+    }
+    const capsuleColors = [0xa855f7, 0xf97316, 0xef4444, 0x3b82f6];
+
+    function spawnCapsule() {
+      const colorHex = capsuleColors[Math.floor(Math.random() * capsuleColors.length)];
+      const group = new THREE.Group();
+
+      const capsuleMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.3,
+        metalness: 0.2
+      });
+      const body = createCapsuleMesh(capsuleMat);
+      group.add(body);
+
+      const stripe = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.375, 0.375, 0.16, 16),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 })
+      );
+      group.add(stripe);
+
+      // Indikator bayangan di lantai agar pemain bisa membaca posisi jatuh
+      const shadowDisc = new THREE.Mesh(
+        new THREE.CircleGeometry(0.46, 20),
+        new THREE.MeshBasicMaterial({
+          color: 0xf97316,
+          transparent: true,
+          opacity: 0.28,
+          side: THREE.DoubleSide
+        })
+      );
+      shadowDisc.rotation.x = -Math.PI / 2;
+      shadowDisc.position.y = 0.025;
+      scene.add(shadowDisc);
+
+      const limit = ARENA_HALF_SIZE - 0.85;
+      const startX = (Math.random() * 2 - 1) * limit;
+      const startZ = (Math.random() * 2 - 1) * limit;
+      const startY = 8.5 + Math.random() * 2.5;
+
+      group.position.set(startX, startY, startZ);
+      shadowDisc.position.x = startX;
+      shadowDisc.position.z = startZ;
+
+      scene.add(group);
+
+      const difficultyBoost = Math.min(state.elapsed * 0.12, 4.5);
+      capsules.push({
+        group: group,
+        shadow: shadowDisc,
+        fallSpeed: 4.8 + Math.random() * 2.2 + difficultyBoost,
+        rotSpeed: (Math.random() - 0.5) * 4.5,
+        radius: 0.45
+      });
+    }
+
+    // Bentuk bintang 3D sederhana menggunakan Octahedron/Dodecahedron yang berkilau
+    const starGeo = new THREE.OctahedronGeometry(0.42, 0);
+    const starMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.55,
+      roughness: 0.2,
+      metalness: 0.45
+    });
+
+    function spawnStar() {
+      const starMesh = new THREE.Mesh(starGeo, starMat);
+      starMesh.castShadow = true;
+
+      const limit = ARENA_HALF_SIZE - 1.0;
+      const sx = (Math.random() * 2 - 1) * limit;
+      const sz = (Math.random() * 2 - 1) * limit;
+      starMesh.position.set(sx, 0.75, sz);
+
+      scene.add(starMesh);
+      stars.push({
+        mesh: starMesh,
+        phase: Math.random() * Math.PI * 2,
+        radius: 0.58
+      });
+    }
+
+    function clearDynamicItems() {
+      for (let i = capsules.length - 1; i >= 0; i--) {
+        scene.remove(capsules[i].group);
+        scene.remove(capsules[i].shadow);
+      }
+      capsules.length = 0;
+
+      for (let i = stars.length - 1; i >= 0; i--) {
+        scene.remove(stars[i].mesh);
+      }
+      stars.length = 0;
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. Kontrol Keyboard, Sentuh & Tombol UI
+    // -------------------------------------------------------------------------
+    function triggerDash() {
+      if (state.mode !== 'playing') return;
+      if (state.dashCooldown > 0 || state.dashTimer > 0) return;
+
+      const moveVec = new THREE.Vector3();
+      if (keys.up) moveVec.z -= 1;
+      if (keys.down) moveVec.z += 1;
+      if (keys.left) moveVec.x -= 1;
+      if (keys.right) moveVec.x += 1;
+
+      if (moveVec.lengthSq() < 0.001) {
+        // Jika tidak menekan arah, dash ke arah hadap Kimi saat ini
+        moveVec.set(Math.sin(state.kimiFacing), 0, Math.cos(state.kimiFacing));
+      } else {
+        moveVec.normalize();
+      }
+
+      state.dashDir.copy(moveVec);
+      state.dashTimer = state.dashDuration;
+      state.dashCooldown = state.dashCooldownMax;
+      npcPlushies.forEach((npc) => {
+        npc.jiggle = Math.min(1.4, npc.jiggle + 0.65);
+      });
+      sound.playDash();
+    }
+
+    window.addEventListener('keydown', (e) => {
+      const code = e.code;
+      if (code === 'KeyW' || code === 'ArrowUp') {
+        keys.up = true;
+        e.preventDefault();
+      } else if (code === 'KeyS' || code === 'ArrowDown') {
+        keys.down = true;
+        e.preventDefault();
+      } else if (code === 'KeyA' || code === 'ArrowLeft') {
+        keys.left = true;
+        e.preventDefault();
+      } else if (code === 'KeyD' || code === 'ArrowRight') {
+        keys.right = true;
+        e.preventDefault();
+      } else if (code === 'Space') {
+        triggerDash();
+        e.preventDefault();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const code = e.code;
+      if (code === 'KeyW' || code === 'ArrowUp') keys.up = false;
+      if (code === 'KeyS' || code === 'ArrowDown') keys.down = false;
+      if (code === 'KeyA' || code === 'ArrowLeft') keys.left = false;
+      if (code === 'KeyD' || code === 'ArrowRight') keys.right = false;
+    });
+
+    // Kontrol sentuh mobile
+    document.querySelectorAll('[data-touch]').forEach((btn) => {
+      const dir = btn.getAttribute('data-touch');
+      const press = (ev) => {
+        ev.preventDefault();
+        keys[dir] = true;
+      };
+      const release = (ev) => {
+        ev.preventDefault();
+        keys[dir] = false;
+      };
+      btn.addEventListener('touchstart', press, { passive: false });
+      btn.addEventListener('touchend', release, { passive: false });
+      btn.addEventListener('touchcancel', release, { passive: false });
+      btn.addEventListener('mousedown', press);
+      btn.addEventListener('mouseup', release);
+      btn.addEventListener('mouseleave', release);
+    });
+
+    const touchDashBtn = document.getElementById('touch-dash-btn');
+    if (touchDashBtn) {
+      touchDashBtn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        triggerDash();
+      }, { passive: false });
+      touchDashBtn.addEventListener('click', () => triggerDash());
+    }
+
+    soundBtn.addEventListener('click', () => {
+      sound.setEnabled(!sound.enabled);
+      soundIcon.textContent = sound.enabled ? '🔊' : '🔇';
+    });
+
+    function startNewGame() {
+      sound.ensureContext();
+      clearDynamicItems();
+
+      state.mode = 'playing';
+      state.elapsed = 0;
+      state.score = 0;
+      state.bonusScore = 0;
+      state.kimiPos.set(0, 0, 2.2);
+      state.kimiVel.set(0, 0, 0);
+      state.kimiFacing = 0;
+      state.dashTimer = 0;
+      state.dashCooldown = 0;
+
+      state.clawState = 'patrol';
+      state.clawTimer = 0;
+      state.clawPos.set(0, 5.2, -2.5);
+      state.clawTarget.set(0, 0, 0);
+      state.clawJawOpen = 0.72;
+
+      state.capsuleSpawnTimer = 0.85;
+      state.starSpawnTimer = 0.9;
+
+      scoreEl.textContent = '0';
+      startOverlay.classList.add('hidden');
+      startOverlay.classList.remove('flex');
+      gameoverOverlay.classList.add('hidden');
+      gameoverOverlay.classList.remove('flex');
+    }
+
+    function triggerGameOver(reasonType) {
+      if (state.mode === 'gameover') return;
+      state.mode = 'gameover';
+      sound.playGameOver();
+
+      const totalScore = Math.floor(state.score);
+      if (totalScore > highScore) {
+        highScore = totalScore;
+        saveHighScore(highScore);
+        highscoreEl.textContent = highScore;
+      }
+
+      finalScoreEl.textContent = totalScore;
+      finalHighscoreEl.textContent = highScore;
+
+      if (reasonType === 'claw') {
+        gameoverBadgeEl.textContent = '🦾 Tertangkap Capit!';
+        gameoverReasonEl.textContent = 'Capit raksasa menyambar tepat sasaran! Perhatikan cincin merah sebelum turun.';
+      } else {
+        gameoverBadgeEl.textContent = '💊 Kena Kapsul Jatuh!';
+        gameoverReasonEl.textContent = 'Kapsul rintangan jatuh terlalu dekat! Gunakan Dash [Spasi] untuk menyelip.';
+      }
+
+      gameoverOverlay.classList.remove('hidden');
+      gameoverOverlay.classList.add('flex');
+    }
+
+    startBtn.addEventListener('click', startNewGame);
+    restartBtn.addEventListener('click', startNewGame);
+
+    // -------------------------------------------------------------------------
+    // 9. Logika Update (Kimi, Capit Mekanik, Kapsul, Bintang & HUD)
+    // -------------------------------------------------------------------------
+    function clampToArena(pos, margin) {
+      const bound = ARENA_HALF_SIZE - margin;
+      pos.x = Math.max(-bound, Math.min(bound, pos.x));
+      pos.z = Math.max(-bound, Math.min(bound, pos.z));
+    }
+
+    function updateKimi(dt) {
+      if (state.dashCooldown > 0) {
+        state.dashCooldown = Math.max(0, state.dashCooldown - dt);
+      }
+
+      if (state.dashTimer > 0) {
+        state.dashTimer = Math.max(0, state.dashTimer - dt);
+        const dashSpeed = 19.5;
+        state.kimiPos.x += state.dashDir.x * dashSpeed * dt;
+        state.kimiPos.z += state.dashDir.z * dashSpeed * dt;
+        clampToArena(state.kimiPos, KIMI_RADIUS);
+      } else {
+        const inputVec = new THREE.Vector3();
+        if (keys.up) inputVec.z -= 1;
+        if (keys.down) inputVec.z += 1;
+        if (keys.left) inputVec.x -= 1;
+        if (keys.right) inputVec.x += 1;
+
+        const moveSpeed = 6.8;
+        if (inputVec.lengthSq() > 0.001) {
+          inputVec.normalize();
+          state.kimiVel.lerp(inputVec.multiplyScalar(moveSpeed), 1 - Math.exp(-16 * dt));
+          state.kimiFacing = Math.atan2(state.kimiVel.x, state.kimiVel.z);
+        } else {
+          state.kimiVel.lerp(new THREE.Vector3(0, 0, 0), 1 - Math.exp(-14 * dt));
+        }
+
+        state.kimiPos.x += state.kimiVel.x * dt;
+        state.kimiPos.z += state.kimiVel.z * dt;
+        clampToArena(state.kimiPos, KIMI_RADIUS);
+      }
+
+      // Animasi visual plushie Kimi (hop, tilt & squash saat dash)
+      kimiRoot.position.set(state.kimiPos.x, 0, state.kimiPos.z);
+
+      let targetYaw = state.kimiFacing;
+      const speedMag = Math.hypot(state.kimiVel.x, state.kimiVel.z);
+      kimiBodyGroup.rotation.y = targetYaw;
+
+      if (state.dashTimer > 0) {
+        kimiBodyGroup.scale.set(0.84, 1.18, 0.84);
+        kimiBodyGroup.position.y = 0.22;
+        kimiBodyGroup.rotation.x = 0.28;
+      } else {
+        const hopFreq = speedMag > 0.4 ? 14 : 4.5;
+        const hopAmp = speedMag > 0.4 ? 0.11 : 0.035;
+        const bounce = Math.abs(Math.sin(state.elapsed * hopFreq)) * hopAmp;
+        kimiBodyGroup.position.y = bounce;
+        kimiBodyGroup.scale.set(1, 1, 1);
+        kimiBodyGroup.rotation.x = Math.min(speedMag * 0.03, 0.16);
+      }
+
+      // Ayunan telinga Kimi
+      const earSwing = Math.sin(state.elapsed * (speedMag > 0.4 ? 16 : 5)) * 0.14;
+      leftEar.rotation.z = 0.28 + earSwing;
+      rightEar.rotation.z = -0.28 - earSwing;
+    }
+
+    function updateClaw(dt) {
+      state.clawTimer += dt;
+      const difficulty = Math.min(state.elapsed / 35, 1.35);
+
+      if (state.clawState === 'patrol') {
+        // Capit berpatroli di ketinggian dan mengikuti arah Kimi secara halus
+        const patrolSpeed = 3.2 + difficulty * 1.9;
+        const desiredX = state.kimiPos.x + Math.sin(state.elapsed * 1.7) * 1.35;
+        const desiredZ = state.kimiPos.z + Math.cos(state.elapsed * 1.4) * 1.35;
+
+        state.clawPos.x += (desiredX - state.clawPos.x) * Math.min(1, patrolSpeed * dt * 0.65);
+        state.clawPos.z += (desiredZ - state.clawPos.z) * Math.min(1, patrolSpeed * dt * 0.65);
+        clampToArena(state.clawPos, 1.1);
+        state.clawPos.y = 5.1 + Math.sin(state.elapsed * 3) * 0.18;
+        state.clawJawOpen = 0.75;
+
+        warningGroup.visible = false;
+
+        const patrolDuration = Math.max(1.05, 1.85 - difficulty * 0.55);
+        if (state.clawTimer >= patrolDuration) {
+          state.clawState = 'lock';
+          state.clawTimer = 0;
+          state.clawTarget.set(state.kimiPos.x, 0, state.kimiPos.z);
+          clampToArena(state.clawTarget, 1.1);
+        }
+      } else if (state.clawState === 'lock') {
+        // Mengunci zona target dan menampilkan cincin peringatan sebelum turun
+        state.clawPos.x += (state.clawTarget.x - state.clawPos.x) * Math.min(1, 8 * dt);
+        state.clawPos.z += (state.clawTarget.z - state.clawPos.z) * Math.min(1, 8 * dt);
+        state.clawPos.y = 5.0;
+        state.clawJawOpen = 0.82;
+
+        warningGroup.visible = true;
+        warningGroup.position.set(state.clawTarget.x, 0.03, state.clawTarget.z);
+
+        const lockDuration = Math.max(0.58, 0.95 - difficulty * 0.25);
+        const progress = Math.min(state.clawTimer / lockDuration, 1);
+        const pulseScale = 1.25 - progress * 0.35 + Math.sin(state.elapsed * 26) * 0.05;
+        outerRing.scale.set(pulseScale, pulseScale, 1);
+        outerRingMat.opacity = 0.45 + progress * 0.45;
+        innerZoneMat.opacity = 0.12 + progress * 0.22;
+
+        if (state.clawTimer >= lockDuration) {
+          state.clawState = 'drop';
+          state.clawTimer = 0;
+        }
+      } else if (state.clawState === 'drop') {
+        // Menukik turun menyambar zona target
+        const dropSpeed = 14.5 + difficulty * 5.0;
+        state.clawPos.y -= dropSpeed * dt;
+        warningGroup.visible = true;
+
+        if (state.clawPos.y <= 1.25) {
+          state.clawPos.y = 1.25;
+          state.clawState = 'grab';
+          state.clawTimer = 0;
+          npcPlushies.forEach((npc) => {
+            const d = Math.hypot(npc.baseX - state.clawTarget.x, npc.baseZ - state.clawTarget.z);
+            if (d < 3.4) {
+              npc.jiggle = Math.min(1.8, npc.jiggle + (1.2 - d * 0.25));
+            }
+          });
+          sound.playClawSnap();
+        }
+      } else if (state.clawState === 'grab') {
+        // Menutup capit & mengecek apakah Kimi berada di area tangkapan
+        const grabProgress = Math.min(state.clawTimer / 0.18, 1);
+        state.clawJawOpen = 0.82 * (1 - grabProgress) + 0.12 * grabProgress;
+
+        const dx = state.kimiPos.x - state.clawTarget.x;
+        const dz = state.kimiPos.z - state.clawTarget.z;
+        const dist = Math.hypot(dx, dz);
+
+        // Sedikit toleransi agar permainan terasa adil & responsif
+        if (dist < 1.15 && state.mode === 'playing') {
+          triggerGameOver('claw');
+        }
+
+        if (state.clawTimer >= 0.24) {
+          state.clawState = 'rise';
+          state.clawTimer = 0;
+          warningGroup.visible = false;
+        }
+      } else if (state.clawState === 'rise') {
+        // Naik kembali ke ketinggian patroli
+        const riseSpeed = 7.5 + difficulty * 2.5;
+        state.clawPos.y += riseSpeed * dt;
+        state.clawJawOpen = Math.min(0.75, state.clawJawOpen + dt * 2.2);
+
+        if (state.clawPos.y >= 5.1) {
+          state.clawPos.y = 5.1;
+          state.clawState = 'patrol';
+          state.clawTimer = 0;
+        }
+      }
+
+      clawGroup.position.copy(state.clawPos);
+      jawPivots.forEach((pivot) => {
+        pivot.rotation.z = state.clawJawOpen;
+      });
+    }
+
+    function updateCapsulesAndStars(dt) {
+      const difficulty = Math.min(state.elapsed / 35, 1.35);
+
+      // Spawn kapsul rintangan
+      state.capsuleSpawnTimer -= dt;
+      if (state.capsuleSpawnTimer <= 0) {
+        spawnCapsule();
+        const interval = Math.max(0.45, 1.15 - difficulty * 0.55);
+        state.capsuleSpawnTimer = interval * (0.75 + Math.random() * 0.5);
+      }
+
+      // Spawn bintang bonus
+      state.starSpawnTimer -= dt;
+      if (state.starSpawnTimer <= 0) {
+        if (stars.length < 5) {
+          spawnStar();
+        }
+        state.starSpawnTimer = 1.6 + Math.random() * 1.2;
+      }
+
+      // Update kapsul jatuh
+      for (let i = capsules.length - 1; i >= 0; i--) {
+        const cap = capsules[i];
+        cap.group.position.y -= cap.fallSpeed * dt;
+        cap.group.rotation.x += cap.rotSpeed * dt;
+        cap.group.rotation.z += cap.rotSpeed * 0.7 * dt;
+
+        // Skala bayangan semakin mengecil/menajam saat kapsul mendekati lantai
+        const heightRatio = Math.max(0, Math.min(1, cap.group.position.y / 8.5));
+        const shadowScale = 1.25 - heightRatio * 0.55;
+        cap.shadow.scale.set(shadowScale, shadowScale, 1);
+
+        // Cek tabrakan dengan Kimi saat kapsul berada di dekat permukaan lantai
+        if (cap.group.position.y <= 1.15 && cap.group.position.y >= 0.1) {
+          const dist = Math.hypot(
+            state.kimiPos.x - cap.group.position.x,
+            state.kimiPos.z - cap.group.position.z
+          );
+          if (dist < KIMI_RADIUS + cap.radius - 0.14 && state.mode === 'playing') {
+            triggerGameOver('capsule');
+          }
+        }
+
+        if (cap.group.position.y <= -0.3) {
+          scene.remove(cap.group);
+          scene.remove(cap.shadow);
+          capsules.splice(i, 1);
+        }
+      }
+
+      // Update bintang bonus
+      for (let i = stars.length - 1; i >= 0; i--) {
+        const st = stars[i];
+        st.mesh.rotation.y += 2.6 * dt;
+        st.mesh.position.y = 0.72 + Math.sin(state.elapsed * 4 + st.phase) * 0.14;
+
+        const dist = Math.hypot(
+          state.kimiPos.x - st.mesh.position.x,
+          state.kimiPos.z - st.mesh.position.z
+        );
+        if (dist < KIMI_RADIUS + st.radius + 0.15) {
+          state.bonusScore += 50;
+          sound.playCollect();
+          scene.remove(st.mesh);
+          stars.splice(i, 1);
+        }
+      }
+    }
+
+    function updateMallShoppers(dt) {
+      for (let i = 0; i < mallShoppers.length; i++) {
+        const s = mallShoppers[i];
+        if (s.axis === 'z') {
+          s.group.position.z += s.speed * dt;
+          if (s.speed > 0 && s.group.position.z > s.maxBound) {
+            s.group.position.z = s.minBound;
+          } else if (s.speed < 0 && s.group.position.z < s.minBound) {
+            s.group.position.z = s.maxBound;
+          }
+        } else {
+          s.group.position.x += s.speed * dt;
+          if (s.speed > 0 && s.group.position.x > s.wrapLimit) {
+            s.group.position.x = -s.wrapLimit;
+          } else if (s.speed < 0 && s.group.position.x < -s.wrapLimit) {
+            s.group.position.x = s.wrapLimit;
+          }
+        }
+
+        const stride = Math.sin(state.elapsed * 6.2 + s.phase);
+        s.leftLeg.rotation.x = stride * 0.45;
+        s.rightLeg.rotation.x = -stride * 0.45;
+        s.leftArm.rotation.x = -stride * 0.35;
+        s.rightArm.rotation.x = stride * 0.35;
+        s.bodyPivot.position.y = Math.abs(Math.cos(state.elapsed * 6.2 + s.phase)) * 0.05;
+      }
+    }
+
+    function updateNpcPiles(dt) {
+      for (let i = 0; i < npcPlushies.length; i++) {
+        const npc = npcPlushies[i];
+        if (npc.jiggle > 0) {
+          npc.jiggle = Math.max(0, npc.jiggle - dt * 2.4);
+        }
+
+        const idleBob = Math.sin(state.elapsed * 2.3 + npc.phase) * 0.025;
+        const jiggleOffset = npc.jiggle * Math.sin(state.elapsed * 28 + npc.phase);
+
+        npc.root.position.set(
+          npc.baseX + jiggleOffset * 0.08,
+          npc.baseY + idleBob + Math.abs(jiggleOffset) * 0.05,
+          npc.baseZ + jiggleOffset * 0.06
+        );
+        npc.root.rotation.set(
+          npc.baseRotX + jiggleOffset * 0.14,
+          npc.baseRotY + Math.sin(state.elapsed * 1.1 + npc.phase) * 0.05,
+          npc.baseRotZ + jiggleOffset * 0.16
+        );
+      }
+    }
+
+    // Memperbarui tampilan skor, skor terbaik, dan indikator cooldown Dash di HUD
+    function updateHUD() {
+      // Skor bertambah seiring waktu bertahan hidup ditambah bonus bintang
+      state.score = state.elapsed * 12 + state.bonusScore;
+      const displayScore = Math.floor(state.score);
+      scoreEl.textContent = displayScore;
+
+      if (displayScore > highScore) {
+        highScore = displayScore;
+        highscoreEl.textContent = highScore;
+      }
+
+      if (state.dashTimer > 0) {
+        dashBarEl.style.width = '100%';
+        dashTextEl.textContent = 'MELESAT!';
+        dashTextEl.className = 'text-pink-300';
+      } else if (state.dashCooldown > 0) {
+        const readyRatio = Math.max(0, Math.min(1, 1 - state.dashCooldown / state.dashCooldownMax));
+        dashBarEl.style.width = `${Math.round(readyRatio * 100)}%`;
+        dashTextEl.textContent = `${state.dashCooldown.toFixed(1)}d`;
+        dashTextEl.className = 'text-amber-300';
+      } else {
+        dashBarEl.style.width = '100%';
+        dashTextEl.textContent = 'SIAP';
+        dashTextEl.className = 'text-emerald-300';
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. Loop Animasi Utama
+    // -------------------------------------------------------------------------
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (state.mode === 'playing') {
+        state.elapsed += dt;
+        updateKimi(dt);
+        updateClaw(dt);
+        updateClawOperator(dt);
+        updateMallShoppers(dt);
+        updateCapsulesAndStars(dt);
+        updateNpcPiles(dt);
+        updateHUD();
+      } else if (state.mode === 'start') {
+        // Animasi idle meriah di layar pembuka
+        state.elapsed += dt;
+        updateMallShoppers(dt);
+        updateNpcPiles(dt);
+        kimiRoot.position.set(0, 0, 1.5);
+        kimiBodyGroup.position.y = Math.abs(Math.sin(state.elapsed * 3.5)) * 0.08;
+        kimiBodyGroup.rotation.y = Math.sin(state.elapsed * 1.1) * 0.35;
+        leftEar.rotation.z = 0.28 + Math.sin(state.elapsed * 4) * 0.1;
+        rightEar.rotation.z = -0.28 - Math.sin(state.elapsed * 4) * 0.1;
+
+        clawGroup.position.set(
+          Math.sin(state.elapsed * 1.3) * 3.2,
+          4.8 + Math.cos(state.elapsed * 2) * 0.2,
+          -1.8
+        );
+        updateClawOperator(dt);
+        jawPivots.forEach((p) => {
+          p.rotation.z = 0.65 + Math.sin(state.elapsed * 2.5) * 0.12;
+        });
+        warningGroup.visible = false;
+      } else {
+        // Saat game over, biarkan bintang tetap berputar pelan
+        state.elapsed += dt;
+        updateClawOperator(dt);
+        updateMallShoppers(dt);
+        updateNpcPiles(dt);
+        for (let i = 0; i < stars.length; i++) {
+          stars[i].mesh.rotation.y += 1.4 * dt;
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
